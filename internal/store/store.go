@@ -14,6 +14,7 @@ import (
 	"fm/internal/scrobble"
 )
 
+
 type Store struct {
 	pool *pgxpool.Pool
 	q    *db.Queries
@@ -23,12 +24,15 @@ func New(pool *pgxpool.Pool) *Store {
 	return &Store{pool: pool, q: db.New(pool)}
 }
 
-func (s *Store) UserIDByTokenHash(ctx context.Context, hash []byte) (int64, error) {
-	id, err := s.q.GetUserIDByTokenHash(ctx, hash)
+func (s *Store) UserByTokenHash(ctx context.Context, hash []byte) (scrobble.User, error) {
+	row, err := s.q.GetUserByTokenHash(ctx, hash)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return 0, scrobble.ErrUnauthorized
+		return scrobble.User{}, scrobble.ErrUnauthorized
 	}
-	return id, err
+	if err != nil {
+		return scrobble.User{}, err
+	}
+	return scrobble.User{ID: row.ID, Username: row.Username}, nil
 }
 
 func (s *Store) InsertScrobbles(ctx context.Context, userID int64, items []scrobble.Scrobble) (int, error) {

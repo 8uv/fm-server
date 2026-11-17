@@ -120,11 +120,11 @@ func newFakeStore(token string, userID int64) *fakeStore {
 	}
 }
 
-func (f *fakeStore) UserIDByTokenHash(_ context.Context, h []byte) (int64, error) {
-	if id, ok := f.tokens[string(h)]; ok {
-		return id, nil
+func (f *fakeStore) UserByTokenHash(_ context.Context, h []byte) (User, error) {
+	if _, ok := f.tokens[string(h)]; ok {
+		return User{}, nil
 	}
-	return 0, ErrUnauthorized
+	return User{ID: 0, Username: "qa"}, ErrUnauthorized
 }
 
 func (f *fakeStore) InsertScrobbles(_ context.Context, uid int64, items []Scrobble) (int, error) {

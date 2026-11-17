@@ -7,10 +7,11 @@ RETURNING id;
 INSERT INTO api_tokens (user_id, token_hash)
 VALUES ($1, $2);
 
--- name: GetUserIDByTokenHash :one
-SELECT user_id
-FROM api_tokens
-WHERE token_hash = $1;
+-- name: GetUserByTokenHash :one
+SELECT u.id, u.username
+FROM api_tokens t
+JOIN users u ON u.id = t.user_id
+WHERE t.token_hash = $1;
 
 -- name: InsertScrobble :execrows
 INSERT INTO scrobbles (user_id, artist_name, track_name, release_name, duration_ms, listened_at)

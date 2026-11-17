@@ -22,11 +22,16 @@ type Recent struct {
 	ListenedAt  time.Time `json:"listened_at"`
 }
 
+type User struct {
+	ID int64
+	Username string
+}
+
 // Store is everything the handlers need from the database. Keeping it as a small
 // interface means the handlers can be tested without Postgres.
 type Store interface {
-	// UserIDByTokenHash returns ErrUnauthorized if no user has that token.
-	UserIDByTokenHash(ctx context.Context, hash []byte) (int64, error)
+	// UserByTokenHash returns ErrUnauthorized if no user has that token.
+	UserByTokenHash(ctx context.Context, hash []byte) (User, error)
 	// InsertScrobbles stores the scrobbles atomically and returns how many were new
 	// (duplicates are skipped, not errors).
 	InsertScrobbles(ctx context.Context, userID int64, s []Scrobble) (int, error)
@@ -66,27 +71,27 @@ func tokenFromRequest(r *http.Request) string {
 }
 
 // authenticate writes a 401 and returns false if the request has no valid token.
-func (h *Handler) authenticate(w http.ResponseWriter, r *http.Request) (int64, bool) {
+func (h *Handler) authenticate(w http.ResponseWriter, r *http.Request) (User, bool) {
 	token := tokenFromRequest(r)
 	if token == "" {
 		writeError(w, http.StatusUnauthorized, "missing Authorization: Token <token> header")
-		return 0, false
+		return User{}, false
 	}
-	id, err := h.store.UserIDByTokenHash(r.Context(), HashToken(token))
+	user, err := h.store.UserByTokenHash(r.Context(), HashToken(token))
 	if errors.Is(err, ErrUnauthorized) {
 		writeError(w, http.StatusUnauthorized, "invalid token")
-		return 0, false
+		return User{}, false
 	}
 	if err != nil {
 		h.log.Error("token lookup failed", "err", err)
 		writeError(w, http.StatusInternalServerError, "internal error")
-		return 0, false
+		return User{}, false
 	}
-	return id, true
+	return user, true
 }
 
 func (h *Handler) submitListens(w http.ResponseWriter, r *http.Request) {
-	userID, ok := h.authenticate(w, r)
+	user, ok := h.authenticate(w, r)
 	if !ok {
 		return
 	}
@@ -109,33 +114,34 @@ func (h *Handler) submitListens(w http.ResponseWriter, r *http.Request) {
 
 	inserted := 0
 	if len(sub.Scrobbles) > 0 {
-		inserted, err = h.store.InsertScrobbles(r.Context(), userID, sub.Scrobbles)
+		inserted, err = h.store.InsertScrobbles(r.Context(), user.ID, sub.Scrobbles)
 		if err != nil {
-			h.log.Error("insert scrobbles failed", "err", err, "user_id", userID)
+			h.log.Error("insert scrobbles failed", "err", err, "user_id", user.ID)
 			writeError(w, http.StatusInternalServerError, "internal error")
 			return
 		}
 	}
-	h.log.Info("submit-listens", "user_id", userID, "type", sub.Type,
+	h.log.Info("submit-listens", "user_id", user.ID, "type", sub.Type,
 		"received", len(sub.Scrobbles), "inserted", inserted)
 	writeJSON(w, http.StatusOK, map[string]any{"status": "ok"})
 }
 
 func (h *Handler) validateToken(w http.ResponseWriter, r *http.Request) {
-	if _, ok := h.authenticate(w, r); !ok {
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"code": 200, "message": "Token valid.", "valid": true})
-}
-
-func (h *Handler) recent(w http.ResponseWriter, r *http.Request) {
-	userID, ok := h.authenticate(w, r)
+	user, ok := h.authenticate(w, r)
 	if !ok {
 		return
 	}
-	items, err := h.store.RecentScrobbles(r.Context(), userID, 20)
+	writeJSON(w, http.StatusOK, map[string]any{"code": 200, "message": "Token valid.", "valid": true, "user_name": user.Username})
+}
+
+func (h *Handler) recent(w http.ResponseWriter, r *http.Request) {
+	user, ok := h.authenticate(w, r)
+	if !ok {
+		return
+	}
+	items, err := h.store.RecentScrobbles(r.Context(), user.ID, 20)
 	if err != nil {
-		h.log.Error("recent scrobbles failed", "err", err, "user_id", userID)
+		h.log.Error("recent scrobbles failed", "err", err, "user_id", user.ID)
 		writeError(w, http.StatusInternalServerError, "internal error")
 		return
 	}

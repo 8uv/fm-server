@@ -38,17 +38,23 @@ func (q *Queries) CreateUser(ctx context.Context, username string) (int64, error
 	return id, err
 }
 
-const getUserIDByTokenHash = `-- name: GetUserIDByTokenHash :one
-SELECT user_id
-FROM api_tokens
-WHERE token_hash = $1
+const getUserByTokenHash = `-- name: GetUserByTokenHash :one
+SELECT u.id, u.username
+FROM api_tokens t
+JOIN users u ON u.id = t.user_id
+WHERE t.token_hash = $1
 `
 
-func (q *Queries) GetUserIDByTokenHash(ctx context.Context, tokenHash []byte) (int64, error) {
-	row := q.db.QueryRow(ctx, getUserIDByTokenHash, tokenHash)
-	var user_id int64
-	err := row.Scan(&user_id)
-	return user_id, err
+type GetUserByTokenHashRow struct {
+	ID       int64
+	Username string
+}
+
+func (q *Queries) GetUserByTokenHash(ctx context.Context, tokenHash []byte) (GetUserByTokenHashRow, error) {
+	row := q.db.QueryRow(ctx, getUserByTokenHash, tokenHash)
+	var i GetUserByTokenHashRow
+	err := row.Scan(&i.ID, &i.Username)
+	return i, err
 }
 
 const insertScrobble = `-- name: InsertScrobble :execrows
