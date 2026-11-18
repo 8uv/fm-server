@@ -26,8 +26,16 @@ type Scrobble struct {
 	CreatedAt   time.Time
 }
 
+type Session struct {
+	Token  string
+	Data   []byte
+	Expiry time.Time
+}
+
 type User struct {
-	ID        int64
-	Username  string
-	CreatedAt time.Time
+	ID           int64
+	Username     string
+	CreatedAt    time.Time
+	PasswordHash string
+	SessionEpoch int64
 }

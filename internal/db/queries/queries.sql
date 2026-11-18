@@ -3,6 +3,22 @@ INSERT INTO users (username)
 VALUES ($1)
 RETURNING id;
 
+-- name: CreateAuthUser :one
+INSERT INTO users (username, password_hash)
+VALUES ($1, $2)
+RETURNING id, username, password_hash, session_epoch;
+
+-- name: GetAuthUserByUsername :one
+SELECT id, username, password_hash, session_epoch
+FROM users
+WHERE username = sqlc.arg(username);
+
+-- name: GetAuthUserBySession :one
+SELECT id, username, password_hash, session_epoch
+FROM users
+WHERE id = sqlc.arg(id)
+  AND session_epoch = sqlc.arg(session_epoch);
+
 -- name: CreateAPIToken :exec
 INSERT INTO api_tokens (user_id, token_hash)
 VALUES ($1, $2);

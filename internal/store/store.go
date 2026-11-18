@@ -8,8 +8,10 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"fm/internal/auth"
 	"fm/internal/db"
 	"fm/internal/scrobble"
 	"fm/internal/web"
@@ -101,6 +103,64 @@ func (s *Store) CreateUserWithToken(ctx context.Context, username string, tokenH
 		return 0, fmt.Errorf("create token: %w", err)
 	}
 	return id, tx.Commit(ctx)
+}
+
+// CreateAuthUser creates a browser-login account.
+func (s *Store) CreateAuthUser(ctx context.Context, username, passwordHash string) (auth.User, error) {
+	row, err := s.q.CreateAuthUser(ctx, db.CreateAuthUserParams{
+		Username:     username,
+		PasswordHash: passwordHash,
+	})
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return auth.User{}, auth.ErrUsernameTaken
+		}
+		return auth.User{}, err
+	}
+	return auth.User{
+		ID:           row.ID,
+		Username:     row.Username,
+		PasswordHash: row.PasswordHash,
+		SessionEpoch: row.SessionEpoch,
+	}, nil
+}
+
+// AuthUserByUsername returns a user and password hash for login verification.
+func (s *Store) AuthUserByUsername(ctx context.Context, username string) (auth.User, error) {
+	row, err := s.q.GetAuthUserByUsername(ctx, username)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return auth.User{}, auth.ErrInvalidCredentials
+	}
+	if err != nil {
+		return auth.User{}, err
+	}
+	return auth.User{
+		ID:           row.ID,
+		Username:     row.Username,
+		PasswordHash: row.PasswordHash,
+		SessionEpoch: row.SessionEpoch,
+	}, nil
+}
+
+// AuthUserBySession verifies both the user ID and session_epoch stored in SCS.
+func (s *Store) AuthUserBySession(ctx context.Context, userID, sessionEpoch int64) (auth.User, error) {
+	row, err := s.q.GetAuthUserBySession(ctx, db.GetAuthUserBySessionParams{
+		ID:           userID,
+		SessionEpoch: sessionEpoch,
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return auth.User{}, auth.ErrNotAuthenticated
+	}
+	if err != nil {
+		return auth.User{}, err
+	}
+	return auth.User{
+		ID:           row.ID,
+		Username:     row.Username,
+		PasswordHash: row.PasswordHash,
+		SessionEpoch: row.SessionEpoch,
+	}, nil
 }
 
 // UserByUsername implements web.Store.

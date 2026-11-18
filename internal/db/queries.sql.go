@@ -25,6 +25,36 @@ func (q *Queries) CreateAPIToken(ctx context.Context, arg CreateAPITokenParams) 
 	return err
 }
 
+const createAuthUser = `-- name: CreateAuthUser :one
+INSERT INTO users (username, password_hash)
+VALUES ($1, $2)
+RETURNING id, username, password_hash, session_epoch
+`
+
+type CreateAuthUserParams struct {
+	Username     string
+	PasswordHash string
+}
+
+type CreateAuthUserRow struct {
+	ID           int64
+	Username     string
+	PasswordHash string
+	SessionEpoch int64
+}
+
+func (q *Queries) CreateAuthUser(ctx context.Context, arg CreateAuthUserParams) (CreateAuthUserRow, error) {
+	row := q.db.QueryRow(ctx, createAuthUser, arg.Username, arg.PasswordHash)
+	var i CreateAuthUserRow
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.PasswordHash,
+		&i.SessionEpoch,
+	)
+	return i, err
+}
+
 const createUser = `-- name: CreateUser :one
 INSERT INTO users (username)
 VALUES ($1)
@@ -36,6 +66,62 @@ func (q *Queries) CreateUser(ctx context.Context, username string) (int64, error
 	var id int64
 	err := row.Scan(&id)
 	return id, err
+}
+
+const getAuthUserBySession = `-- name: GetAuthUserBySession :one
+SELECT id, username, password_hash, session_epoch
+FROM users
+WHERE id = $1
+  AND session_epoch = $2
+`
+
+type GetAuthUserBySessionParams struct {
+	ID           int64
+	SessionEpoch int64
+}
+
+type GetAuthUserBySessionRow struct {
+	ID           int64
+	Username     string
+	PasswordHash string
+	SessionEpoch int64
+}
+
+func (q *Queries) GetAuthUserBySession(ctx context.Context, arg GetAuthUserBySessionParams) (GetAuthUserBySessionRow, error) {
+	row := q.db.QueryRow(ctx, getAuthUserBySession, arg.ID, arg.SessionEpoch)
+	var i GetAuthUserBySessionRow
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.PasswordHash,
+		&i.SessionEpoch,
+	)
+	return i, err
+}
+
+const getAuthUserByUsername = `-- name: GetAuthUserByUsername :one
+SELECT id, username, password_hash, session_epoch
+FROM users
+WHERE username = $1
+`
+
+type GetAuthUserByUsernameRow struct {
+	ID           int64
+	Username     string
+	PasswordHash string
+	SessionEpoch int64
+}
+
+func (q *Queries) GetAuthUserByUsername(ctx context.Context, username string) (GetAuthUserByUsernameRow, error) {
+	row := q.db.QueryRow(ctx, getAuthUserByUsername, username)
+	var i GetAuthUserByUsernameRow
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.PasswordHash,
+		&i.SessionEpoch,
+	)
+	return i, err
 }
 
 const getUserByTokenHash = `-- name: GetUserByTokenHash :one

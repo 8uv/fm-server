@@ -1,0 +1,46 @@
+package views
+
+import "fm/internal/auth"
+
+templ AuthPage(p auth.Page) {
+	@Layout(map[string]string{"login": "Log in", "signup": "Sign up"}[p.Mode]+" · Scrobbler", p.Assets) {
+		<section class="mx-auto max-w-sm">
+			<h1 class="text-2xl font-bold tracking-tight">
+				if p.Mode == "signup" {
+					Create your account
+				} else {
+					Log in
+				}
+			</h1>
+			if p.Error != "" {
+				<p class="mt-4 rounded border border-red-300 px-3 py-2 text-sm text-red-700 dark:border-red-800 dark:text-red-300" role="alert">{ p.Error }</p>
+			}
+			<form class="mt-6 space-y-4" method="post" action={ "/" + p.Mode }>
+				<label class="block text-sm font-medium">
+					Username
+					<input class="mt-1 block w-full rounded border border-neutral-300 px-3 py-2 dark:border-neutral-700 dark:bg-neutral-900" name="username" autocomplete="username" required maxlength="64"/>
+				</label>
+				<label class="block text-sm font-medium">
+					Password
+					if p.Mode == "signup" {
+						<input class="mt-1 block w-full rounded border border-neutral-300 px-3 py-2 dark:border-neutral-700 dark:bg-neutral-900" name="password" type="password" autocomplete="new-password" required minlength="8"/>
+					} else {
+						<input class="mt-1 block w-full rounded border border-neutral-300 px-3 py-2 dark:border-neutral-700 dark:bg-neutral-900" name="password" type="password" autocomplete="current-password" required minlength="8"/>
+					}
+				</label>
+				<button class="w-full rounded bg-neutral-900 px-4 py-2 font-medium text-white dark:bg-white dark:text-neutral-900" type="submit">
+					if p.Mode == "signup" {
+						Create account
+					} else {
+						Log in
+					}
+				</button>
+			</form>
+			if p.Mode == "signup" {
+				<p class="mt-4 text-sm text-neutral-500">Already have an account? <a class="underline" href="/login">Log in</a></p>
+			} else {
+				<p class="mt-4 text-sm text-neutral-500">New here? <a class="underline" href="/signup">Create an account</a></p>
+			}
+		</section>
+	}
+}
