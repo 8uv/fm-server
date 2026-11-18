@@ -1,0 +1,34 @@
+package views
+
+import (
+	//"github.com/a-h/templ"
+
+	"fm/internal/web"
+)
+
+// Layout is the page shell. Pages call it with their content as children:
+//
+//	@Layout("Title", assets) { ...page content... }
+templ Layout(title string, assets web.Assets) {
+	<!DOCTYPE html>
+	<html lang="en">
+		<head>
+			<meta charset="utf-8"/>
+			<meta name="viewport" content="width=device-width, initial-scale=1"/>
+			<meta name="htmx-config" content='{"includeIndicatorStyles":false,"allowEval":false}'/>
+			<title>{ title }</title>
+			<link rel="stylesheet" href={ templ.URL(assets.CSS) }/>
+			<script src={ templ.URL(assets.HTMX) } defer></script>
+		</head>
+		<body class="min-h-screen bg-white text-neutral-900 antialiased dark:bg-neutral-950 dark:text-neutral-100">
+			<header class="border-b border-neutral-200 dark:border-neutral-800">
+				<div class="mx-auto max-w-3xl px-4 py-3">
+					<span class="text-lg font-semibold tracking-tight">Scrobbler</span>
+				</div>
+			</header>
+			<main class="mx-auto max-w-3xl px-4 py-8">
+				{ children... }
+			</main>
+		</body>
+	</html>
+}

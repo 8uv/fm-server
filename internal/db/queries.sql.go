@@ -57,6 +57,24 @@ func (q *Queries) GetUserByTokenHash(ctx context.Context, tokenHash []byte) (Get
 	return i, err
 }
 
+const getUserByUsername = `-- name: GetUserByUsername :one
+SELECT id, username
+FROM users
+WHERE username = $1
+`
+
+type GetUserByUsernameRow struct {
+	ID       int64
+	Username string
+}
+
+func (q *Queries) GetUserByUsername(ctx context.Context, username string) (GetUserByUsernameRow, error) {
+	row := q.db.QueryRow(ctx, getUserByUsername, username)
+	var i GetUserByUsernameRow
+	err := row.Scan(&i.ID, &i.Username)
+	return i, err
+}
+
 const insertScrobble = `-- name: InsertScrobble :execrows
 INSERT INTO scrobbles (user_id, artist_name, track_name, release_name, duration_ms, listened_at)
 VALUES ($1, $2, $3, $4, $5, $6)
@@ -121,6 +139,104 @@ func (q *Queries) ListRecentScrobbles(ctx context.Context, arg ListRecentScrobbl
 			&i.TrackName,
 			&i.ReleaseName,
 			&i.ListenedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listScrobblesPage = `-- name: ListScrobblesPage :many
+SELECT id, user_id, artist_name, track_name, release_name, duration_ms, listened_at, created_at
+FROM scrobbles
+WHERE user_id = $1
+ORDER BY listened_at DESC, id DESC
+LIMIT $2
+`
+
+type ListScrobblesPageParams struct {
+	UserID   int64
+	PageSize int32
+}
+
+// First page of a user's history, newest first. Keyset pagination: later pages use
+// ListScrobblesPageBefore with the (listened_at, id) of the last row already shown.
+// Every scrobbles column is selected on purpose, so sqlc returns the shared Scrobble
+// model for both page queries and the Go side needs only one conversion loop.
+func (q *Queries) ListScrobblesPage(ctx context.Context, arg ListScrobblesPageParams) ([]Scrobble, error) {
+	rows, err := q.db.Query(ctx, listScrobblesPage, arg.UserID, arg.PageSize)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Scrobble
+	for rows.Next() {
+		var i Scrobble
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.ArtistName,
+			&i.TrackName,
+			&i.ReleaseName,
+			&i.DurationMs,
+			&i.ListenedAt,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listScrobblesPageBefore = `-- name: ListScrobblesPageBefore :many
+SELECT id, user_id, artist_name, track_name, release_name, duration_ms, listened_at, created_at
+FROM scrobbles
+WHERE user_id = $1
+  AND (listened_at, id) < ($2::timestamptz, $3::bigint)
+ORDER BY listened_at DESC, id DESC
+LIMIT $4
+`
+
+type ListScrobblesPageBeforeParams struct {
+	UserID   int64
+	BeforeAt time.Time
+	BeforeID int64
+	PageSize int32
+}
+
+// The row comparison matches the (user_id, listened_at DESC, id DESC) index exactly, so
+// cost stays flat however deep the user pages. OFFSET would get slower with every page.
+func (q *Queries) ListScrobblesPageBefore(ctx context.Context, arg ListScrobblesPageBeforeParams) ([]Scrobble, error) {
+	rows, err := q.db.Query(ctx, listScrobblesPageBefore,
+		arg.UserID,
+		arg.BeforeAt,
+		arg.BeforeID,
+		arg.PageSize,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Scrobble
+	for rows.Next() {
+		var i Scrobble
+		if err := rows.Scan(
+			&i.ID,
+			&i.UserID,
+			&i.ArtistName,
+			&i.TrackName,
+			&i.ReleaseName,
+			&i.DurationMs,
+			&i.ListenedAt,
+			&i.CreatedAt,
 		); err != nil {
 			return nil, err
 		}

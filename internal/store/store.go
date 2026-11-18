@@ -12,8 +12,8 @@ import (
 
 	"fm/internal/db"
 	"fm/internal/scrobble"
+	"fm/internal/web"
 )
-
 
 type Store struct {
 	pool *pgxpool.Pool
@@ -32,7 +32,7 @@ func (s *Store) UserByTokenHash(ctx context.Context, hash []byte) (scrobble.User
 	if err != nil {
 		return scrobble.User{}, err
 	}
-	return scrobble.User{ID: row.ID, Username: row.Username}, nil
+	return scrobble.User{ID: row.ID, Username: row.Username}, err
 }
 
 func (s *Store) InsertScrobbles(ctx context.Context, userID int64, items []scrobble.Scrobble) (int, error) {
@@ -101,4 +101,52 @@ func (s *Store) CreateUserWithToken(ctx context.Context, username string, tokenH
 		return 0, fmt.Errorf("create token: %w", err)
 	}
 	return id, tx.Commit(ctx)
+}
+
+// UserByUsername implements web.Store.
+func (s *Store) UserByUsername(ctx context.Context, username string) (web.User, error) {
+	u, err := s.q.GetUserByUsername(ctx, username)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return web.User{}, web.ErrNotFound
+	}
+	if err != nil {
+		return web.User{}, err
+	}
+	return web.User{ID: u.ID, Username: u.Username}, nil
+}
+
+// ScrobblesPage implements web.Store: up to limit scrobbles, newest first, strictly
+// older than the cursor (or from the very newest when before is nil).
+func (s *Store) ScrobblesPage(ctx context.Context, userID int64, before *web.Cursor, limit int) ([]web.Scrobble, error) {
+	var (
+		rows []db.Scrobble
+		err  error
+	)
+	if before == nil {
+		rows, err = s.q.ListScrobblesPage(ctx, db.ListScrobblesPageParams{
+			UserID:   userID,
+			PageSize: int32(limit),
+		})
+	} else {
+		rows, err = s.q.ListScrobblesPageBefore(ctx, db.ListScrobblesPageBeforeParams{
+			UserID:   userID,
+			BeforeAt: before.ListenedAt,
+			BeforeID: before.ID,
+			PageSize: int32(limit),
+		})
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := make([]web.Scrobble, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, web.Scrobble{
+			ID:         r.ID,
+			Artist:     r.ArtistName,
+			Track:      r.TrackName,
+			Release:    r.ReleaseName,
+			ListenedAt: r.ListenedAt,
+		})
+	}
+	return out, nil
 }

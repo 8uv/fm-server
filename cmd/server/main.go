@@ -14,6 +14,9 @@ import (
 
 	"fm/internal/scrobble"
 	"fm/internal/store"
+	"fm/internal/web"
+	"fm/internal/web/static"
+	"fm/internal/web/views"
 )
 
 func main() {
@@ -48,11 +51,32 @@ func run() error {
 		}
 		w.Write([]byte("ok\n"))
 	})
-	scrobble.NewHandler(store.New(pool), log).Register(mux)
+	st := store.New(pool)
+	scrobble.NewHandler(st, log).Register(mux)
+
+	// Frontend: hashed static assets plus the server-rendered pages.
+	staticFiles, err := web.NewStatic(static.FS)
+	if err != nil {
+		return err
+	}
+	assets, err := web.NewAssets(staticFiles)
+	if err != nil {
+		return err
+	}
+	mux.Handle("GET /static/", staticFiles)
+	web.NewHandler(web.Config{
+		Store:  st,
+		Assets: assets,
+		Log:    log,
+		Views: web.Views{
+			Profile: func(p web.ProfilePage) web.Component { return views.ProfilePage(p) },
+			Rows:    func(r web.ScrobbleRows) web.Component { return views.ScrobbleRows(r) },
+		},
+	}).Register(mux)
 
 	srv := &http.Server{
 		Addr:              getenv("ADDR", ":8080"),
-		Handler:           mux,
+		Handler:           web.Logging(log, web.SecurityHeaders(mux)),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,
