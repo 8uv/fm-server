@@ -116,3 +116,51 @@ func TestLoginRejectsInvalidPassword(t *testing.T) {
 		t.Fatalf("status = %d, want %d", rec.Code, http.StatusUnauthorized)
 	}
 }
+
+func TestMiddlewareAddsLoggedInUserToContext(t *testing.T) {
+	store := &fakeAuthStore{}
+	h, sm := testAuthHandler(t, store)
+
+	hash, err := h.hasher.Hash(context.Background(), "correct horse")
+	if err != nil {
+		t.Fatal(err)
+	}
+	store.user = &User{ID: 7, Username: "alice", PasswordHash: hash, SessionEpoch: 2}
+
+	mux := http.NewServeMux()
+	h.Register(mux)
+
+	protected := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, ok := web.CurrentUser(r.Context())
+		if !ok {
+			http.Error(w, "missing user", http.StatusUnauthorized)
+			return
+		}
+		w.Write([]byte(user.Username))
+	})
+	mux.Handle("/protected", protected)
+	handler := sm.LoadAndSave(h.Middleware(mux))
+
+	form := url.Values{"username": {"alice"}, "password": {"correct horse"}}
+	loginReq := httptest.NewRequest(http.MethodPost, "/login", strings.NewReader(form.Encode()))
+	loginReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	loginRec := httptest.NewRecorder()
+	handler.ServeHTTP(loginRec, loginReq)
+
+	cookies := loginRec.Result().Cookies()
+	if len(cookies) == 0 {
+		t.Fatal("login did not set a session cookie")
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/protected", nil)
+	req.AddCookie(cookies[0])
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", rec.Code, http.StatusOK)
+	}
+	if rec.Body.String() != "alice" {
+		t.Fatalf("body = %q, want alice", rec.Body.String())
+	}
+}

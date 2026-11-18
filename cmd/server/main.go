@@ -95,7 +95,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	auth.NewHandler(auth.Config{
+	authHandler := auth.NewHandler(auth.Config{
 		Store:    st,
 		Sessions: sm,
 		Hasher:   hasher,
@@ -105,11 +105,12 @@ func run() error {
 			Login:  func(p auth.Page) web.Component { return views.AuthPage(p) },
 			Signup: func(p auth.Page) web.Component { return views.AuthPage(p) },
 		},
-	}).Register(muxWeb)
+	})
+	authHandler.Register(muxWeb)
 
 	srvWeb := &http.Server{
 		Addr:              getenv("ADDR_WEB", ":8000"),
-		Handler:           sm.LoadAndSave(web.Logging(log, web.SecurityHeaders(muxWeb))),
+		Handler:           sm.LoadAndSave(authHandler.Middleware(web.Logging(log, web.SecurityHeaders(muxWeb)))),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,

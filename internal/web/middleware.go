@@ -1,10 +1,25 @@
 package web
 
 import (
+	"context"
 	"log/slog"
 	"net/http"
 	"time"
 )
+
+type currentUserContextKey struct{}
+
+// WithCurrentUser adds the authenticated web user to a request context.
+func WithCurrentUser(ctx context.Context, user User) context.Context {
+	return context.WithValue(ctx, currentUserContextKey{}, user)
+}
+
+// CurrentUser returns the authenticated web user, if authentication middleware
+// found a valid session for this request.
+func CurrentUser(ctx context.Context) (User, bool) {
+	user, ok := ctx.Value(currentUserContextKey{}).(User)
+	return user, ok
+}
 
 // SecurityHeaders sets a strict baseline. The CSP allows only same-origin resources:
 // no inline scripts or styles, which is why htmx's indicator styles are disabled in

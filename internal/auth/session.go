@@ -157,6 +157,21 @@ func (h *Handler) logout(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/login", http.StatusSeeOther)
 }
 
+// Middleware makes the authenticated user available through web.CurrentUser.
+// Anonymous requests are left unchanged; they are not redirected or rejected.
+func (h *Handler) Middleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, err := h.CurrentUser(r)
+		if err == nil {
+			ctx := web.WithCurrentUser(r.Context(), web.User{ID: user.ID, Username: user.Username})
+			r = r.WithContext(ctx)
+		} else if !errors.Is(err, ErrNotAuthenticated) {
+			h.log.Error("current user lookup failed", "err", err)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func (h *Handler) CurrentUser(r *http.Request) (User, error) {
 	userID, ok := h.sessions.Get(r.Context(), sessionUserIDKey).(int64)
 	if !ok {
@@ -175,8 +190,8 @@ func formCredentials(r *http.Request) (string, string, error) {
 	}
 	username := strings.TrimSpace(r.Form.Get("username"))
 	password := r.Form.Get("password")
-	if len(username) == 0 || len(username) > maxUsernameLength {
-		return "", "", errors.New("Username must be between 1 and 64 characters.")
+	if len(username) < 3 || len(username) > maxUsernameLength {
+		return "", "", errors.New("Username must be between 3 and 64 characters.")
 	}
 	if strings.ContainsAny(username, "/?#") {
 		return "", "", errors.New("Username may not contain /, ?, or #.")
