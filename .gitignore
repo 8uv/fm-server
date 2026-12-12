@@ -1,3 +1,2 @@
 demo/
-compose.yml
 internal/web/views/*.go
